@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Which web pages should a content team review first?</title>
+<style>
+body{font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1c2430;background:#fff;margin:0}
+main{max-width:760px;margin:0 auto;padding:32px 18px 64px}
+h1{font-size:2rem;line-height:1.2;margin:0 0 8px} h2{margin-top:40px;font-size:1.35rem;border-bottom:1px solid #e3e7ee;padding-bottom:6px}
+.sub{color:#5b6676} .abstract{background:#f4f6fa;border-radius:10px;padding:4px 18px}
+.scroll{overflow-x:auto} table{border-collapse:collapse;width:100%;font-size:.9rem;margin:12px 0}
+th,td{border-bottom:1px solid #e3e7ee;padding:7px 9px;text-align:left} th{background:#f4f6fa}
+img{max-width:100%;height:auto;display:block;margin:14px auto 4px} .cap{font-size:.9rem;color:#5b6676}
+code{background:#f4f6fa;padding:1px 5px;border-radius:4px} pre{background:#f4f6fa;padding:12px;border-radius:8px;overflow-x:auto}
+a{color:#1d5fd1}
+</style>
+</head>
+<body><main>
+<h1>Which web pages should a content team review first?</h1>
+<p class="sub">Predicting month-over-month drops in Google Search impressions &middot; Ismayil Yusifli &middot; FlyRank Machine Learning Internship &middot; Refresh / Content Opportunity Scoring</p>
+
+<section class="abstract">
+<h2>Abstract</h2>
+<p>A content team cannot inspect every page, so this work ranks pages by how likely their search impressions are to fall by more than 20% in the following month. I used pseudonymized daily Search Console data for 100,893 pages (March to April 2026) and 106,586 pages (April to May 2026). I compared a hand-written rule with Logistic Regression and Random Forest, always testing on clients the models had not seen. On the later month the simple rule was the most precise at the top of the list (97.6% of its top 50 declined, against 96.4% and 94.4%; random picking 54.6%), while Random Forest ordered the full list best (average precision 0.756 against 0.655). This supports using the rule for the first pages reviewed and a model score for ordering the rest; it is decision support, not proof that refreshing a page will help.</p>
+</section>
+
+<h2>1. The problem</h2>
+<p>Reviewing a page takes a person's time. Picking the wrong pages wastes that time, and pages that are losing visibility get missed. The decision this work supports is <strong>which pages go to the top of the review queue</strong>.</p>
+
+<h2>2. Data</h2>
+<p>FlyRank internship warehouse release, table <code>fact_content_daily_performance</code>, months 2026-03, 2026-04 and 2026-05, aggregated to one row per page per month. Identifiers are pseudonyms and are used only for grouping.</p>
+<div class="scroll"><table><thead><tr><th>Window</th><th>Pages</th><th>Clients</th><th>Declined</th><th>Dropped: no data next month</th></tr></thead><tbody><tr><td>March inputs, April outcome</td><td>100,893</td><td>43</td><td>51.5%</td><td>0.5%</td></tr><tr><td>April inputs, May outcome</td><td>106,586</td><td>47</td><td>53.8%</td><td>0.5%</td></tr></tbody></table></div>
+<p>Kept: pages with Search Console data and at least 100 impressions in the input month. Excluded: pages with fewer impressions (too noisy) and pages with no Search Console rows the next month. That second filter uses information from the outcome month and removes some pages that may have disappeared entirely.</p>
+
+<h2>3. Method</h2>
+<p><strong>Label:</strong> a page is "declining" when next month's impressions are below 80% of the input month's.</p>
+<p><strong>Inputs (input month only):</strong> impressions and clicks (log scale), click-through rate, average position, days with impressions, the change between the first and last part of the month, and a flag for pages with no early-month traffic.</p>
+<p><strong>Baseline rule:</strong> flag a page with at least 500 impressions whose second half of the month is at least 30% below the first half; order flagged pages by <code>drop &times; ln(1 + impressions)</code>.</p>
+<p><strong>Models:</strong> Logistic Regression (scaled inputs) and Random Forest (200 trees, minimum 50 pages per leaf, seed 42).</p>
+<p><strong>Validation:</strong> five-fold split grouped by client, so no client is in both training and testing. Models are trained on March only. <em>Test A</em> scores unseen clients on March to April. <em>Test B</em> scores unseen clients on April to May (54.6% decline rate on average across folds), which also tests a later month.</p>
+<p><strong>Metrics:</strong> Precision@k is the share of the top k pages in each test group that really declined, averaged over the five groups. Average precision scores the whole ordering.</p>
+<p><strong>Leakage checks:</strong> every input comes from before the outcome month. A deliberately planted leak (next month divided by this month) raised fold 1 average precision from 0.643 to 1.000, showing the test would reveal such a leak. A random split, which lets a client appear on both sides, gave Random Forest a P@50 of 0.956 against 0.912 with the client split.</p>
+
+<h2>4. Results</h2>
+<h3>Test A: unseen clients (March to April)</h3>
+<div class="scroll"><table><thead><tr><th>Method</th><th>P@20</th><th>P@50</th><th>P@200</th><th>Average precision</th></tr></thead><tbody><tr><td>Random picking</td><td>0.516</td><td>0.516</td><td>0.516</td><td>0.516</td></tr><tr><td>Week-4 rule</td><td>0.890</td><td>0.880</td><td>0.873</td><td>0.573</td></tr><tr><td>Logistic Regression</td><td>0.880</td><td>0.912</td><td>0.869</td><td>0.686</td></tr><tr><td>Random Forest</td><td>0.940</td><td>0.912</td><td>0.898</td><td>0.716</td></tr></tbody></table></div>
+<h3>Test B: unseen clients and a later month (April to May)</h3>
+<div class="scroll"><table><thead><tr><th>Method</th><th>P@20</th><th>P@50</th><th>P@200</th><th>Average precision</th></tr></thead><tbody><tr><td>Random picking</td><td>0.546</td><td>0.546</td><td>0.546</td><td>0.546</td></tr><tr><td>Week-4 rule</td><td>0.980</td><td>0.976</td><td>0.961</td><td>0.655</td></tr><tr><td>Logistic Regression</td><td>0.990</td><td>0.964</td><td>0.949</td><td>0.723</td></tr><tr><td>Random Forest</td><td>0.940</td><td>0.944</td><td>0.951</td><td>0.756</td></tr></tbody></table></div>
+<p>On the first month the models added about three points at the top 50. <strong>That advantage did not carry over:</strong> on the later month the rule was ahead at the top 50 and top 200. The models stayed clearly ahead on average precision, partly because the rule cannot order the pages it does not flag.</p>
+<img src="img/precision_at_k.png" alt="Line chart of precision at k for the rule, both models and random picking on April to May">
+<p class="cap">All three methods are far better than random picking at the top of the list, and the simple rule holds its own.</p>
+<img src="img/momentum.png" alt="Bar chart of April decline rate by change within March">
+<p class="cap">The more a page fell during March, the more often it declined in April.</p>
+<img src="img/importance.png" alt="Bar chart of Random Forest permutation importance">
+<p class="cap">Random Forest relies most on the change within the month (measured on a 20,000-page sample of April to May).</p>
+
+<h2>5. Limitations</h2>
+<ul>
+<li>Only two month pairs from one year (March to April, April to May). Other seasons are untested.</li>
+<li>The data is observational. A predicted decline does not show why a page fell, or that a refresh would recover it.</li>
+<li>Impressions can fall because demand fell, not because the page got worse.</li>
+<li>The rule's thresholds were chosen after looking at March to April outcomes, so Test B is the fairer test of it.</li>
+<li>Pages with no data the next month are left out, and Test B covers only clients that also appear in March.</li>
+<li>A top-50 list can concentrate on a few clients.</li>
+</ul>
+
+<h2>6. Ranked recommendations</h2>
+<ol>
+<li><strong>Start with pages the rule flags</strong> (500+ impressions, down 30%+ within the month). It is easy to explain and was the most precise at the top on the later month.</li>
+<li><strong>Use the model score to order the rest</strong> of the queue.</li>
+<li><strong>Limit how many pages one client can take.</strong> With at most five per client, the top 50 covered 14 clients instead of 8, with precision (all test groups pooled) of 98.0% against 98.0%.</li>
+<li><strong>Have a person check each page</strong> before changing it.</li>
+</ol>
+<h3>Action playbook (April pages with 500+ impressions, outcome observed in May)</h3>
+<div class="scroll"><table><thead><tr><th>Reason</th><th>Pages</th><th>Declined</th><th>Suggested action</th></tr></thead><tbody><tr><td>Sharp fall, ranked on page one</td><td>12,648</td><td>79.6%</td><td>Check the live search results, the title and competing pages first</td></tr><tr><td>Sharp fall, ranked below page one</td><td>7,472</td><td>80.6%</td><td>Review depth and freshness; candidate for a refresh</td></tr><tr><td>Model sees risk, no sharp fall</td><td>10,822</td><td>51.2%</td><td>Watch for another month; check position and click-through rate</td></tr><tr><td>No strong signal</td><td>30,276</td><td>41.5%</td><td>No priority review (some of these still decline)</td></tr></tbody></table></div>
+<h3>Example review queue (top 15, at most five per client)</h3>
+<div class="scroll"><table><thead><tr><th>Rank</th><th>Model score</th><th>Impressions</th><th>Change in month</th><th>Position</th><th>Reason</th><th>Declined in May</th></tr></thead><tbody><tr><td>1</td><td>0.96</td><td>737</td><td>-79%</td><td>5.2</td><td>Sharp fall, ranked on page one</td><td>yes</td></tr><tr><td>2</td><td>0.95</td><td>1,037</td><td>-77%</td><td>6.2</td><td>Sharp fall, ranked on page one</td><td>yes</td></tr><tr><td>3</td><td>0.95</td><td>866</td><td>-93%</td><td>16.5</td><td>Sharp fall, ranked below page one</td><td>yes</td></tr><tr><td>4</td><td>0.95</td><td>1,474</td><td>-75%</td><td>6.3</td><td>Sharp fall, ranked on page one</td><td>yes</td></tr><tr><td>5</td><td>0.95</td><td>1,430</td><td>-76%</td><td>6.6</td><td>Sharp fall, ranked on page one</td><td>yes</td></tr><tr><td>6</td><td>0.95</td><td>958</td><td>-85%</td><td>7.1</td><td>Sharp fall, ranked on page one</td><td>yes</td></tr><tr><td>7</td><td>0.95</td><td>871</td><td>-80%</td><td>6.3</td><td>Sharp fall, ranked on page one</td><td>yes</td></tr><tr><td>8</td><td>0.95</td><td>824</td><td>-80%</td><td>5.1</td><td>Sharp fall, ranked on page one</td><td>yes</td></tr><tr><td>9</td><td>0.95</td><td>521</td><td>-80%</td><td>5.0</td><td>Sharp fall, ranked on page one</td><td>yes</td></tr><tr><td>10</td><td>0.95</td><td>631</td><td>-76%</td><td>8.4</td><td>Sharp fall, ranked on page one</td><td>yes</td></tr><tr><td>11</td><td>0.95</td><td>582</td><td>-91%</td><td>17.2</td><td>Sharp fall, ranked below page one</td><td>yes</td></tr><tr><td>12</td><td>0.95</td><td>896</td><td>-79%</td><td>8.3</td><td>Sharp fall, ranked on page one</td><td>yes</td></tr><tr><td>13</td><td>0.95</td><td>511</td><td>-87%</td><td>5.8</td><td>Sharp fall, ranked on page one</td><td>yes</td></tr><tr><td>14</td><td>0.95</td><td>970</td><td>-77%</td><td>9.7</td><td>Sharp fall, ranked on page one</td><td>yes</td></tr><tr><td>15</td><td>0.95</td><td>758</td><td>-79%</td><td>6.1</td><td>Sharp fall, ranked on page one</td><td>yes</td></tr></tbody></table></div>
+
+<h2>7. Reproducibility</h2>
+<p>Code and outputs: <a href="https://github.com/ismayilysfli/FlyRank-ml">repository</a> &middot; <a href="https://github.com/ismayilysfli/FlyRank-ml/blob/main/work/notebooks/capstone.ipynb">capstone notebook</a> &middot; <a href="https://github.com/ismayilysfli/FlyRank-ml/blob/main/work/notebooks/w05_model.ipynb">modeling notebook</a> &middot; <a href="https://github.com/ismayilysfli/FlyRank-ml/blob/main/work/notebooks/w04_baseline_score.ipynb">baseline notebook</a>. Running the capstone notebook needs approved access to the dataset and a read token stored as a secret. Random seed: 42.</p>
+
+<h2>8. Acknowledgments and data credit</h2>
+<p>Built on the FlyRank ML Internship dataset &mdash; <a href="https://flyrank.ai">flyrank.ai</a>. An AI assistant (Claude) helped draft and run the code and this write-up.</p>
+</main></body></html>
